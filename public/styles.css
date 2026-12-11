@@ -26,3 +26,10 @@ main#home-view .hero h1{font-size:clamp(20px,4vw,52px);white-space:nowrap;letter
 .manager-dashboard{max-width:1240px;margin:0 auto;padding:0 5vw 18px}.manager-dashboard>.eyebrow{margin:0 0 10px}.manager-dashboard-grid{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:12px}.manager-dashboard-grid .manager-button{min-height:64px;padding:14px 18px;text-align:left;font-size:13px}
 @media(max-width:600px){.manager-dashboard{padding:0 20px 20px}.manager-dashboard-grid{grid-template-columns:1fr}}
 .collection-card>span:first-child{display:none}
+#calendar-grid .day.calendar-special,#series-calendar-grid .day.calendar-special,#digital-calendar-grid .day.calendar-special,#eps-calendar-grid .day.calendar-special,#pedagogy-calendar-grid .day.calendar-special,#science-calendar-grid .day.calendar-special{background:#dfe5e0;color:var(--ink);box-shadow:inset 0 -5px 0 var(--calendar-status,var(--mint))}
+#calendar-grid .day.non-working-day,#series-calendar-grid .day.non-working-day,#digital-calendar-grid .day.non-working-day,#eps-calendar-grid .day.non-working-day,#pedagogy-calendar-grid .day.non-working-day,#science-calendar-grid .day.non-working-day{background:#e9ebe9}
+.calendar-grid .day.past.calendar-special{--calendar-status:#b6bcb6}
+.calendar-grid .day:is(.occupied,.digital-approved,.pedagogy-approved,.science-occupied).calendar-special{--calendar-status:var(--red)}
+.calendar-grid .day:is(.partial,.digital-pending,.pedagogy-pending).calendar-special{--calendar-status:#83b1cf}
+.calendar-grid .day.digital-partial-approved.calendar-special{--calendar-status:var(--orange)}
+.calendar-day-context{margin-top:14px;color:#60716b;font-size:11px;line-height:1.45}.calendar-day-legend{display:flex;flex-wrap:wrap;gap:6px 12px;margin:0}.calendar-day-legend span{display:inline-flex;align-items:center}.calendar-day-legend i{width:10px;height:10px;margin-right:5px;border:1px solid #aeb8b0;background:#dfe5e0}.calendar-day-legend i.weekend-key{background:#e9ebe9}.calendar-day-note,.calendar-day-coverage{margin:6px 0}.calendar-day-events{margin:6px 0;padding-left:17px}

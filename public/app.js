@@ -771,7 +771,7 @@ function renderDigitalCalendar() {
     const disabled = date < today;
     html += `<button class="${classes}" data-date="${date}" ${disabled ? 'disabled' : ''}>${day}</button>`;
   }
-  $('#digital-calendar-grid').innerHTML = html;
+  $('#digital-calendar-grid').innerHTML = html; decorateCalendarDays('digital-calendar-grid');
   document.querySelectorAll('#digital-calendar-grid .day:not(.empty)').forEach((button) => button.addEventListener('click', () => {
     if (state.manager && loansForDate(button.dataset.date).length) openManageModal(button.dataset.date);
     else if (button.dataset.date >= today) openModal(button.dataset.date);
@@ -817,7 +817,7 @@ function renderEPSCalendar() {
     const classes = ['day', `digital-${status}`, date < today ? 'past' : '', date === today ? 'today' : ''].filter(Boolean).join(' ');
     html += `<button class="${classes}" data-date="${date}" ${date < today ? 'disabled' : ''}>${day}</button>`;
   }
-  $('#eps-calendar-grid').innerHTML = html;
+  $('#eps-calendar-grid').innerHTML = html; decorateCalendarDays('eps-calendar-grid');
   document.querySelectorAll('#eps-calendar-grid .day:not(.empty)').forEach((button) => button.addEventListener('click', () => {
     if (state.manager && loansForDate(button.dataset.date).length) openManageModal(button.dataset.date);
     else if (button.dataset.date >= today) openModal(button.dataset.date);
@@ -861,7 +861,7 @@ function renderScienceCalendar() {
     const disabled = date < today || (!available && !state.manager);
     html += `<button class="${classes}" data-date="${date}" ${disabled ? 'disabled' : ''}>${day}</button>`;
   }
-  $('#science-calendar-grid').innerHTML = html;
+  $('#science-calendar-grid').innerHTML = html; decorateCalendarDays('science-calendar-grid');
   document.querySelectorAll('#science-calendar-grid .day:not(.empty)').forEach((button) => button.addEventListener('click', () => {
     if (scienceAvailabilityForDate(equipment, button.dataset.date) < 1 && state.manager) openManageModal(button.dataset.date);
     else if (button.dataset.date >= today) openModal(button.dataset.date);
@@ -887,7 +887,7 @@ function seriesAvailability() {
 }
 function allBookings(collection = state.collection) { const source = collection === 'books' ? state.bookLoans : collection === 'pedagogy' ? state.pedagogyLoans : collection === 'science' ? state.scienceLoans : collection === 'digital' ? state.digitalLoans : collection === 'eps' ? state.epsLoans : state.loans; const grouped = new Map(); source.forEach((loan) => { const key = [loan.name, loan.first_name, loan.professional_email, loan.school, loan.loan_date, loan.return_date, collection, collection === 'pedagogy' ? loan.book_id : collection === 'science' ? loan.equipment_id : ''].join('\u001f'); if (!grouped.has(key)) grouped.set(key, { ...loan, collection, ids: [], entries: [] }); const booking = grouped.get(key); booking.confirmation_sent ||= loan.confirmation_sent; booking.ids.push(loan.id); booking.entries.push(loan); }); return [...grouped.values()]; }
 function loansForDate(date) { return allBookings().filter((booking) => booking.entries.some((loan) => { const selected = state.collection === 'books' ? state.selectedBooks.some((book) => sameBook(loan, book)) : state.collection === 'pedagogy' ? state.selectedPedagogy.some((book) => book.id === loan.book_id) : state.collection === 'science' ? state.selectedScience.some((item) => item.id === loan.equipment_id) : state.collection === 'digital' ? state.selectedEquipment.some((equipment) => equipment.id === loan.equipment_id) : state.collection === 'eps' ? state.selectedEps.some((equipment) => equipment.id === loan.equipment_id) : state.selectedGames.some((game) => game.id === loan.game_id); return selected && loan.loan_date <= date && date <= (loan.occupied_until || loan.return_date); })); }
-function renderCalendar() { const year = state.month.getFullYear(); const month = state.month.getMonth(); $('#calendar-month').textContent = new Intl.DateTimeFormat('fr-FR', { month: 'long', year: 'numeric' }).format(state.month); const firstDay = (new Date(year, month, 1).getDay() + 6) % 7; const daysInMonth = new Date(year, month + 1, 0).getDate(); const today = iso(new Date()); const busy = occupiedDates(); let html = ''; for (let index = 0; index < firstDay; index += 1) html += '<button class="day empty" tabindex="-1" aria-hidden="true"></button>'; for (let day = 1; day <= daysInMonth; day += 1) { const date = iso(new Date(year, month, day)); const occupied = busy.has(date); const unavailable = occupied || date < today; const classes = ['day', occupied ? 'occupied' : '', date < today ? 'past' : '', date === today ? 'today' : ''].filter(Boolean).join(' '); const disabled = unavailable && !state.manager; html += `<button class="${classes}" data-date="${date}" ${disabled ? 'disabled' : ''}>${day}</button>`; } $('#calendar-grid').innerHTML = html; document.querySelectorAll('#calendar-grid .day:not(.empty)').forEach((button) => button.addEventListener('click', () => { if (button.classList.contains('occupied')) openManageModal(button.dataset.date); else openModal(button.dataset.date); })); }
+function renderCalendar() { const year = state.month.getFullYear(); const month = state.month.getMonth(); $('#calendar-month').textContent = new Intl.DateTimeFormat('fr-FR', { month: 'long', year: 'numeric' }).format(state.month); const firstDay = (new Date(year, month, 1).getDay() + 6) % 7; const daysInMonth = new Date(year, month + 1, 0).getDate(); const today = iso(new Date()); const busy = occupiedDates(); let html = ''; for (let index = 0; index < firstDay; index += 1) html += '<button class="day empty" tabindex="-1" aria-hidden="true"></button>'; for (let day = 1; day <= daysInMonth; day += 1) { const date = iso(new Date(year, month, day)); const occupied = busy.has(date); const unavailable = occupied || date < today; const classes = ['day', occupied ? 'occupied' : '', date < today ? 'past' : '', date === today ? 'today' : ''].filter(Boolean).join(' '); const disabled = unavailable && !state.manager; html += `<button class="${classes}" data-date="${date}" ${disabled ? 'disabled' : ''}>${day}</button>`; } $('#calendar-grid').innerHTML = html; decorateCalendarDays('calendar-grid'); document.querySelectorAll('#calendar-grid .day:not(.empty)').forEach((button) => button.addEventListener('click', () => { if (button.classList.contains('occupied')) openManageModal(button.dataset.date); else openModal(button.dataset.date); })); }
 function renderSeriesCalendar() {
   const year = state.month.getFullYear();
   const month = state.month.getMonth();
@@ -907,7 +907,7 @@ function renderSeriesCalendar() {
     const disabled = unavailable && !state.manager;
     html += `<button class="${classes}" data-date="${date}" ${disabled ? 'disabled' : ''}>${day}</button>`;
   }
-  $('#series-calendar-grid').innerHTML = html;
+  $('#series-calendar-grid').innerHTML = html; decorateCalendarDays('series-calendar-grid');
   document.querySelectorAll('#series-calendar-grid .day:not(.empty)').forEach((button) => button.addEventListener('click', () => {
     if (button.classList.contains('occupied') || (state.manager && button.classList.contains('partial'))) openManageModal(button.dataset.date);
     else openModal(button.dataset.date);
@@ -936,7 +936,7 @@ function renderPedagogyCalendar() {
     const disabled = date < today || (Boolean(booking) && !state.manager);
     html += `<button class="${classes}" data-date="${date}" ${disabled ? 'disabled' : ''}>${day}</button>`;
   }
-  $('#pedagogy-calendar-grid').innerHTML = html;
+  $('#pedagogy-calendar-grid').innerHTML = html; decorateCalendarDays('pedagogy-calendar-grid');
   document.querySelectorAll('#pedagogy-calendar-grid .day:not(.empty)').forEach((button) => button.addEventListener('click', () => {
     const booking = pedagogyBookingForDate(book, button.dataset.date);
     if (state.manager && booking) openManageModal(button.dataset.date, booking.id);

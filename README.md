@@ -77,6 +77,12 @@ npx wrangler pages deploy public --project-name mediatheque-reservations
 
 Ne pas utiliser `npx wrangler deploy` : cette commande concerne les Workers classiques et produit une erreur dans un projet Pages. Pour un deploiement Git Cloudflare Pages, utiliser `npm run build` comme commande de build ; Cloudflare publie ensuite `public/`.
 
+## Dates des calendriers
+
+Les calendriers affichent les week-ends, les jours fériés nationaux et les vacances de la zone B à titre indicatif, sans modifier les réservations. Une bande colorée conserve l'indication de disponibilité. Les vacances proviennent du [calendrier officiel](https://data.education.gouv.fr/explore/assets/fr-en-calendrier-scolaire/) et couvrent les années scolaires 2025-2026 à 2027-2028 ; seule la date de début des vacances d'été 2028 est publiée dans cette source. La date de départ correspond à la fin des cours et la reprise est exclue.
+
+Pour ajouter une année, compléter `schoolHolidaysZoneB` dans `public/calendar-days.js` et `worker/public/calendar-days.js` à partir du calendrier officiel, avec les dates de début et de reprise, puis actualiser les limites `schoolCalendarStart` et `schoolCalendarEnd`. Les mois non couverts sont signalés dans l'interface.
+
 ## Rappels de retour
 
 Le Worker `mediatheque-rappels-emprunts` s'exécute chaque jour à 08:00 UTC (09:00 en hiver, 10:00 en été, heure de Paris) et envoie un rappel trois jours avant la fin prévue pour les jeux, livres/albums et matériel EPS. Après un envoi réussi, il enregistre la date dans `Rappel_Envoye` pour éviter les doublons. Si un emprunt n'est pas rendu à la date prévue, le Worker envoie une alerte aux gestionnaires, avec les détails de la réservation, sa date de retour prévue et le lien de l'interface; `Retard_Notification_Envoyee` évite les alertes répétées. Les confirmations partent à la création; si un envoi échoue, le Worker les retente chaque jour jusqu'à ce qu'il puisse enregistrer `Confirmation_Envoyee`. Ajouter ces colonnes comme colonnes Date aux tables d'emprunts concernées.
