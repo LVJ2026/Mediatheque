@@ -63,7 +63,7 @@ Ne pas utiliser `npx wrangler deploy` : cette commande concerne les Workers clas
 
 ## Colonnes Grist attendues
 
-Inventaire : `Jeu`, `Marque`, `Age_indique`, `Joueurs`, `Remarques`.
+Inventaire : `Titre`, `Categorie`, `sous_categorie`, `Edition`, `Armoire`. La recherche par titre et les filtres par catégorie et sous-catégorie s'appliquent à l'inventaire chargé ; les jeux sélectionnés restent sélectionnés lorsqu'ils sont masqués par un filtre.
 
 Emprunts (`Table1`) : `Nom`, `Prenom`, `Mail_professionnel`, `Ecole`, `Date_Emprunt`, `Retour`, `Jeu`.
 

@@ -1,8 +1,7 @@
 const DAY_MS = 24 * 60 * 60 * 1000;
 
 function gristUrl(env, table) {
-  const base = (env.GRIST_BASE_URL || 'https://grist.numerique.gouv.fr').replace(/\/$/, '');
-  const root = base.split('/api/docs/')[0].replace(/\/$/, '');
+  const root = new URL(env.GRIST_BASE_URL || 'https://grist.numerique.gouv.fr').origin;
   const tableId = table.replaceAll(' ', '_');
   return `${root}/api/docs/${env.GRIST_DOC_ID}/tables/${tableId}/records`;
 }
@@ -38,11 +37,11 @@ function normalizeGame(record) {
   const fields = record.fields || {};
   return {
     id: record.id,
-    Jeu: fields.Jeu || '',
-    Marque: fields.Marque ?? '',
-    'Âge indiqué': fields['Âge indiqué'] ?? fields.Age_indique ?? '',
-    Joueurs: fields.Joueurs ?? '',
-    Remarques: fields.Remarques ?? '',
+    Titre: fields.Titre ?? '',
+    Categorie: fields.Categorie ?? '',
+    sous_categorie: fields.sous_categorie ?? '',
+    Edition: fields.Edition ?? '',
+    Armoire: fields.Armoire ?? '',
   };
 }
 
