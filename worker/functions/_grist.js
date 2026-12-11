@@ -25,7 +25,12 @@ function assertConfigured(env) {
 }
 
 function toDate(value) {
-  if (typeof value === 'number') return new Date(value * 1000).toISOString().slice(0, 10);
+  if (typeof value === 'number') {
+    const timestamp = Math.abs(value) < 100_000_000_000 ? value * 1000 : value;
+    const date = new Date(timestamp);
+    if (Number.isNaN(date.getTime())) throw new Error('Date invalide reçue depuis Grist.');
+    return date.toISOString().slice(0, 10);
+  }
   return String(value).slice(0, 10);
 }
 
@@ -45,9 +50,27 @@ function normalizeGame(record) {
   };
 }
 
+function normalizeBook(record) {
+  const fields = record.fields || {};
+  const quantity = Number(fields.Quantite ?? fields['Quantité'] ?? 0);
+  return {
+    id: record.id,
+    Titre: fields.Titre || '',
+    Auteur: fields.Auteur ?? '',
+    Lieu: fields.Lieu ?? '',
+    quantity,
+    available_quantity: quantity,
+  };
+}
+
 function normalizeLoan(record) {
   const fields = record.fields || {};
   const loanDate = toDate(fields.Date_Emprunt ?? fields['Date Emprunt']);
+  const actualReturnDate = fields.Retour == null || fields.Retour === '' ? null : toDate(fields.Retour);
+  const cancelledDate = fields.Date_Annulation == null || fields.Date_Annulation === '' ? null : toDate(fields.Date_Annulation);
+  const plannedEndDate = fields.Date_Fin == null || fields.Date_Fin === '' ? addDays(loanDate, 20) : toDate(fields.Date_Fin);
+  const returnDate = cancelledDate || actualReturnDate || plannedEndDate;
+  const occupiedUntil = cancelledDate || actualReturnDate ? addDays(returnDate, -1) : returnDate;
   return {
     id: record.id,
     name: fields.Nom || '',
@@ -56,8 +79,35 @@ function normalizeLoan(record) {
     school: fields.Ecole || '',
     loan_date: loanDate,
     game_id: Number(fields.Jeu),
-    return_date: addDays(loanDate, 20),
+    return_date: returnDate,
+    occupied_until: occupiedUntil,
+    cancelled_date: cancelledDate,
   };
 }
 
-export { addDays, assertConfigured, gristRequest, normalizeGame, normalizeLoan };
+function normalizeBookLoan(record, inventoryRecords = []) {
+  const fields = record.fields || {};
+  const referenceId = Number(fields.Titre);
+  const referencedBook = inventoryRecords.find((item) => Number(item.id) === referenceId);
+  const key = [fields.Titre, fields.Auteur, fields.Lieu].map((value) => String(value ?? '').trim()).join('\u001f');
+  const book = referencedBook || inventoryRecords.find((item) => {
+    const bookFields = item.fields || {};
+    return [bookFields.Titre, bookFields.Auteur, bookFields.Lieu]
+      .map((value) => String(value ?? '').trim()).join('\u001f') === key;
+  });
+  const bookFields = book?.fields || {};
+  return {
+    ...normalizeLoan(record),
+    game_id: null,
+    book_id: Number(book?.id),
+    quantity: Number(fields.Quantite ?? fields['Quantité'] ?? 1),
+    Titre: bookFields.Titre ?? (typeof fields.Titre === 'string' ? fields.Titre : ''),
+    Auteur: bookFields.Auteur ?? (typeof fields.Auteur === 'string' ? fields.Auteur : ''),
+    Lieu: bookFields.Lieu ?? (typeof fields.Lieu === 'string' ? fields.Lieu : ''),
+    is_active: (fields.Retour == null || fields.Retour === '')
+      && (fields.Date_Annulation == null || fields.Date_Annulation === ''),
+    collection: 'books',
+  };
+}
+
+export { addDays, assertConfigured, gristRequest, normalizeBook, normalizeBookLoan, normalizeGame, normalizeLoan };
