@@ -65,6 +65,9 @@ function normalizeBook(record) {
     Titre: fields.Titre || '',
     Auteur: fields.Auteur ?? '',
     Lieu: fields.Lieu ?? '',
+    ...Object.fromEntries(['Cycle_principal', 'C1', 'C2', 'C3', 'Genre_litteraire', 'Categorie_Thematique', 'Mots_cles_pistes']
+      .filter((name) => Object.hasOwn(fields, name))
+      .map((name) => [name, fields[name]])),
     quantity,
     available_quantity: quantity,
   };

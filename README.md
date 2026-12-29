@@ -54,11 +54,11 @@ Installer Node.js LTS, puis depuis `worker/` :
 ```powershell
 cd worker
 npm install
-Copy-Item .dev.vars.example ..\.dev.vars
+Copy-Item ..\.env.example ..\.dev.vars
 npm run dev
 ```
 
-Le fichier `.dev.vars` à la racine contient les variables locales et ne doit jamais etre committe. Les commandes de développement et de déploiement depuis `worker/` utilisent les fonctions et fichiers statiques à la racine.
+Avant de lancer `npm run dev`, renseigner dans `.dev.vars` la clé API Grist, l'identifiant réel du document et `GRIST_ENABLED=true`. L'application ne bascule pas sur des données de démonstration si Grist est désactivé. Le fichier `.dev.vars` à la racine contient les variables locales et ne doit jamais etre committe. Les commandes de développement et de déploiement depuis `worker/` utilisent les fonctions et fichiers statiques à la racine.
 
 ## Deploiement manuel
 
@@ -98,6 +98,8 @@ Emprunts jeux (`Table1`) : `Nom`, `Prenom`, `Mail_professionnel`, `Ecole`, `Date
 Emprunts livres/albums (`Emprunts livres albums`) : ajouter les colonnes emprunteur/dates `Nom`, `Prenom`, `Mail_professionnel`, `Ecole`, `Date_Emprunt`, `Date_Fin`, `Retour`, `Date_Annulation`, `Confirmation_Demandee`, `Rappel_Envoye`, `Confirmation_Envoyee` et `Retard_Notification_Envoyee`, en plus de `Titre`, `Auteur`, `Lieu` et `Quantite`. Les quatre marqueurs sont des colonnes Date. La quantité de la ligne est celle demandée pour cette série.
 
 Inventaire livres/albums (`Inventaire livres albums`) : `Titre`, `Auteur`, `Lieu`, `Quantite`, `Qte_empruntee` (affiché « Qté empruntée ») et `Reste`. `Quantite` est le stock total. `Qte_empruntee` contient le nombre total d’exemplaires actuellement empruntés et est recalculé depuis les emprunts actifs après réservation, retour ou annulation. `Reste` est la disponibilité affichée dans l’application, généralement calculée par Grist comme `Quantite - Qte_empruntee`. Une réservation de plusieurs séries crée une ligne par série, avec le même emprunteur et la même période.
+
+La fiche d'une série utilise aussi les colonnes Grist `Cycle_principal`, `C1`, `C2`, `C3`, `Genre_litteraire`, `Categorie_Thematique` et `Mots_cles_pistes`. Les gestionnaires connectés peuvent modifier ces champs depuis le bouton « Fiche » ; les menus proposent uniquement les valeurs déjà présentes dans leur colonne. Les colonnes manquantes ou les valeurs de type incompatible sont signalées sans être modifiées. Les mots-clés sont saisis librement, séparés par des virgules. La recherche combine tous les mots saisis, sans distinction de casse ni d'accents, et se cumule avec les recherches par titre et auteur.
 
 Livres pédagogiques (`Inventaire peda`) : l’inventaire contient `Titre`, `Auteur` et `Edition` (ou `Édition`); chaque ligne représente un livre réservable individuellement. La table `Emprunts peda` contient `Titre` (référence vers l’inventaire), `Nom`, `Prenom`, `Mail_professionnel`, `Ecole`, `Date_Emprunt`, `Date_Retour_prevu`, `Validee`, `Retour`, `Date_Annulation`, `Demande_Envoyee` et `Confirmation_Envoyee` (colonnes de date pour les dates de suivi). Chaque demande est une pré-réservation qui bloque la disponibilité du livre pour la période demandée jusqu’à validation, retour ou annulation. Un courriel de demande est envoyé au demandeur et aux gestionnaires; la validation envoie une confirmation avec les modalités de récupération. Les noms de tables peuvent être remplacés avec `GRIST_PEDAGOGY_INVENTORY_TABLE` et `GRIST_PEDAGOGY_LOANS_TABLE`.
 

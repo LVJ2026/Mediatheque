@@ -61,6 +61,96 @@ scienceAvailability.className = 'book-quantity-fields';
 scienceAvailability.hidden = true;
 $('#loan-form').querySelector('.primary-button').before(scienceAvailability);
 
+const seriesFields = [
+  ['Cycle_principal', 'Cycle principal'], ['C1', 'Cycle 1'], ['C2', 'Cycle 2'], ['C3', 'Cycle 3'],
+  ['Genre_litteraire', 'Genre littéraire'], ['Categorie_Thematique', 'Catégorie / thématique'],
+  ['Mots_cles_pistes', 'Mots clés / pistes'],
+];
+const seriesKeywordLabel = document.createElement('label');
+seriesKeywordLabel.className = 'series-search';
+seriesKeywordLabel.htmlFor = 'series-keyword-search';
+seriesKeywordLabel.innerHTML = 'Rechercher par mots-clés<input id="series-keyword-search" type="search" autocomplete="off" placeholder="Un ou plusieurs mots">';
+$('#series-author-search').parentElement.after(seriesKeywordLabel);
+const seriesKeywordWarning = document.createElement('p');
+seriesKeywordWarning.className = 'series-field-warning';
+seriesKeywordWarning.setAttribute('role', 'status');
+seriesKeywordWarning.hidden = true;
+seriesKeywordLabel.after(seriesKeywordWarning);
+for (const id of ['series-title-search', 'series-author-search', 'series-keyword-search']) {
+  $(`#${id}`).addEventListener('input', filterBooks);
+}
+const seriesDetails = document.createElement('div');
+seriesDetails.className = 'modal-backdrop';
+seriesDetails.hidden = true;
+seriesDetails.innerHTML = '<div class="modal series-details-modal" role="dialog" aria-modal="true" aria-labelledby="series-details-title"><button class="modal-close" type="button" aria-label="Fermer">×</button><p class="eyebrow">Inventaire livres albums</p><h2 id="series-details-title"></h2><form><div class="series-details-fields"></div><p class="form-error" role="alert"></p><button class="primary-button" type="submit">Enregistrer les modifications</button></form></div>';
+document.body.append(seriesDetails);
+seriesDetails.querySelector('.modal-close').addEventListener('click', () => { seriesDetails.hidden = true; });
+seriesDetails.addEventListener('click', (event) => { if (event.target === seriesDetails) seriesDetails.hidden = true; });
+document.addEventListener('keydown', (event) => { if (event.key === 'Escape') seriesDetails.hidden = true; });
+
+function openSeriesDetails(book) {
+  const form = seriesDetails.querySelector('form');
+  const original = {};
+  seriesDetails.querySelector('#series-details-title').textContent = book.Titre;
+  seriesDetails.querySelector('.form-error').textContent = '';
+  form.querySelector('button[type="submit"]').hidden = !state.manager;
+  form.querySelector('.series-details-fields').innerHTML = seriesFields.map(([name, label]) => {
+    if (!Object.hasOwn(book, name)) return `<label>${label}<span class="series-field-warning">Colonne Grist introuvable : ${name}</span></label>`;
+    const value = book[name];
+    original[name] = value;
+    if (name === 'Mots_cles_pistes') {
+      if (value != null && typeof value !== 'string') return `<label>${label}<span class="series-field-warning">Type Grist incompatible ; modification indisponible.</span></label>`;
+      return `<label>${label}<textarea name="${name}" rows="3" ${state.manager ? '' : 'readonly'} placeholder="Mots-clés ou pistes séparés par des virgules">${escapeHtml(value)}</textarea></label>`;
+    }
+    if (value != null && value !== '' && !['string', 'number', 'boolean'].includes(typeof value)) {
+      return `<label>${label}<span class="series-field-warning">Valeur : ${escapeHtml(JSON.stringify(value))}. Type Grist incompatible ; modification indisponible.</span></label>`;
+    }
+    const choices = [...new Map(state.books.map((item) => item[name])
+      .filter((item) => ['string', 'number', 'boolean'].includes(typeof item) && item !== '')
+      .map((item) => [JSON.stringify(item), item])).values()]
+      .sort((a, b) => String(a).localeCompare(String(b), 'fr'));
+    const options = choices.map((item) => `<option value="${escapeHtml(JSON.stringify(item))}" ${JSON.stringify(item) === JSON.stringify(value) ? 'selected' : ''}>${escapeHtml(item)}</option>`).join('');
+    return `<label>${label}<select name="${name}" ${state.manager ? '' : 'disabled'}><option value="" ${value == null || value === '' ? 'selected' : ''} disabled>${choices.length ? 'Non renseigné' : 'Aucune valeur dans le catalogue'}</option>${options}</select></label>`;
+  }).join('');
+  form.onsubmit = async (event) => {
+    event.preventDefault();
+    const fields = {};
+    const previous = {};
+    for (const [name] of seriesFields) {
+      const control = form.elements.namedItem(name);
+      if (!control || control.disabled) continue;
+      const value = name === 'Mots_cles_pistes' ? control.value : control.value ? JSON.parse(control.value) : original[name];
+      if (JSON.stringify(value) !== JSON.stringify(original[name]) && !(name === 'Mots_cles_pistes' && original[name] == null && value === '')) {
+        fields[name] = value;
+        previous[name] = original[name];
+      }
+    }
+    if (!Object.keys(fields).length) { seriesDetails.hidden = true; return; }
+    const submit = form.querySelector('button[type="submit"]');
+    submit.disabled = true;
+    seriesDetails.querySelector('.form-error').textContent = '';
+    try {
+      const response = await fetch('/api/books', {
+        method: 'PATCH', headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ id: book.id, fields, original: previous }),
+      });
+      const result = await response.json();
+      if (!response.ok) throw new Error(result.detail || 'Enregistrement impossible.');
+      const current = state.books.find((item) => item.id === book.id);
+      if (current) Object.assign(current, fields);
+      filterBooks();
+      seriesDetails.hidden = true;
+      showToast('Fiche enregistrée dans Grist.');
+    } catch (error) {
+      seriesDetails.querySelector('.form-error').textContent = error.message;
+    } finally {
+      submit.disabled = false;
+    }
+  };
+  seriesDetails.hidden = false;
+  seriesDetails.querySelector('.modal-close').focus();
+}
+
 async function loadGames() {
   const [gamesResponse, loansResponse] = await Promise.all([fetch('/api/games'), fetch('/api/loans')]);
   if (!gamesResponse.ok || !loansResponse.ok) throw new Error('Impossible de charger les données Grist.');
@@ -364,14 +454,14 @@ async function loadBooks() {
   state.bookLoans = await loansResponse.json();
   loadSchools();
   $('#series-count').textContent = `${state.books.length} série${state.books.length > 1 ? 's' : ''}`;
-  $('#series-body').innerHTML = state.books.map((book) => `<tr data-book-id="${book.id}" data-title="${escapeHtml(book.Titre)}" data-author="${escapeHtml(book.Auteur)}"><td class="selection-cell"><input type="checkbox" aria-label="Sélectionner ${escapeHtml(book.Titre)}"></td><td><strong>${escapeHtml(book.Titre)}</strong></td><td>${escapeHtml(book.Auteur) || '—'}</td><td>${escapeHtml(book.Lieu) || '—'}</td><td><div class="book-quantity"><span>${escapeHtml(book.available_quantity)} disponible(s) / ${escapeHtml(book.quantity)} au total</span><input class="book-quantity-input" type="number" min="1" max="${Math.max(1, Number(book.available_quantity) || 1)}" value="1" ${Number(book.available_quantity) > 0 ? '' : 'disabled'} aria-label="Quantité demandée pour ${escapeHtml(book.Titre)}"></div></td></tr>`).join('');
-  const titleSearch = $('#series-title-search');
-  const authorSearch = $('#series-author-search');
-  titleSearch.addEventListener('input', filterBooks);
-  authorSearch.addEventListener('input', filterBooks);
+  $('#series-body').innerHTML = state.books.map((book) => `<tr data-book-id="${book.id}" data-title="${escapeHtml(book.Titre)}" data-author="${escapeHtml(book.Auteur)}"><td class="selection-cell"><input type="checkbox" aria-label="Sélectionner ${escapeHtml(book.Titre)}"></td><td><strong>${escapeHtml(book.Titre)}</strong><button class="secondary-button series-details-button" type="button" aria-label="Voir la fiche de ${escapeHtml(book.Titre)}">Fiche</button></td><td>${escapeHtml(book.Auteur) || '—'}</td><td>${escapeHtml(book.Lieu) || '—'}</td><td><div class="book-quantity"><span>${escapeHtml(book.available_quantity)} disponible(s) / ${escapeHtml(book.quantity)} au total</span><input class="book-quantity-input" type="number" min="1" max="${Math.max(1, Number(book.available_quantity) || 1)}" value="1" ${Number(book.available_quantity) > 0 ? '' : 'disabled'} aria-label="Quantité demandée pour ${escapeHtml(book.Titre)}"></div></td></tr>`).join('');
   filterBooks();
   document.querySelectorAll('#series-body tr').forEach((row) => {
-    row.addEventListener('click', (event) => { if (!event.target.closest('input')) toggleBook(Number(row.dataset.bookId)); });
+    row.addEventListener('click', (event) => { if (!event.target.closest('input, button')) toggleBook(Number(row.dataset.bookId)); });
+    row.querySelector('.series-details-button').addEventListener('click', () => {
+      const book = state.books.find((item) => item.id === Number(row.dataset.bookId));
+      if (book) openSeriesDetails(book);
+    });
     const checkbox = row.querySelector('input[type="checkbox"]');
     checkbox.addEventListener('click', (event) => event.stopPropagation());
     checkbox.addEventListener('change', () => toggleBook(Number(row.dataset.bookId)));
@@ -419,14 +509,23 @@ async function refreshPedagogyData() {
 function filterBooks() {
   const titleQuery = normalizeSearchText($('#series-title-search').value);
   const authorQuery = normalizeSearchText($('#series-author-search').value);
+  const keywordQuery = normalizeSearchText($('#series-keyword-search').value);
+  const keywords = keywordQuery.split(/[\s,]+/).filter(Boolean);
+  const missingKeywords = state.books.some((book) => !Object.hasOwn(book, 'Mots_cles_pistes')
+    || (book.Mots_cles_pistes != null && typeof book.Mots_cles_pistes !== 'string'));
+  seriesKeywordWarning.hidden = !missingKeywords;
+  seriesKeywordWarning.textContent = missingKeywords ? 'La colonne Grist Mots_cles_pistes est absente ou de type incompatible pour certaines séries.' : '';
   let visibleCount = 0;
   document.querySelectorAll('#series-body tr').forEach((row) => {
+    const book = state.books.find((item) => item.id === Number(row.dataset.bookId));
+    const text = typeof book?.Mots_cles_pistes === 'string' ? normalizeSearchText(book.Mots_cles_pistes) : '';
     const matches = normalizeSearchText(row.dataset.title).includes(titleQuery)
-      && normalizeSearchText(row.dataset.author).includes(authorQuery);
+      && normalizeSearchText(row.dataset.author).includes(authorQuery)
+      && keywords.every((word) => text.includes(word));
     row.hidden = !matches;
     if (matches) visibleCount += 1;
   });
-  $('#series-count').textContent = titleQuery || authorQuery
+  $('#series-count').textContent = titleQuery || authorQuery || keywordQuery
     ? `${visibleCount} / ${state.books.length} séries`
     : `${state.books.length} série${state.books.length > 1 ? 's' : ''}`;
   $('#series-no-results').hidden = visibleCount > 0;
@@ -455,6 +554,7 @@ async function refreshBookData() {
     row.classList.toggle('selected', selectedQuantities.has(book.id));
     row.querySelector('input[type="checkbox"]').checked = selectedQuantities.has(book.id);
   });
+  filterBooks();
 }
 async function refreshLoans() {
   if ((!state.games.length && !state.books.length && !state.pedagogyBooks.length && !state.scienceEquipment.length && !state.equipment.length && !state.epsEquipment.length) || loansRefreshInFlight) return;
