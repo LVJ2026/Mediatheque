@@ -48,7 +48,7 @@ for (const [view, body, text] of [
 ]) {
   const input = `${body}-search`;
   addAlphabeticalSearch(view, input, body, `${body}-no-results`, text,
-    view === 'digital-view' ? filterDigitalEquipmentByType : undefined);
+    view === 'digital-view' ? filterDigitalEquipmentByType : view === 'science-view' ? filterScience : undefined);
 }
 const pedagogyCard = document.querySelector('.collection-books');
 pedagogyCard.href = '#pedagogie';
@@ -60,7 +60,26 @@ scienceAvailability.id = 'science-availability';
 scienceAvailability.className = 'book-quantity-fields';
 scienceAvailability.hidden = true;
 $('#loan-form').querySelector('.primary-button').before(scienceAvailability);
-$('#science-view thead tr').insertAdjacentHTML('beforeend', '<th>Domaine</th><th>Sous-catégorie</th>');
+$('#science-view thead tr').insertAdjacentHTML('beforeend', [
+  ['Domaine', 'Domaine'], ['Sous_categorie', 'Sous-catégorie'],
+].map(([name, label]) => `<th scope="col" data-science-header="${name}" aria-sort="none"><div class="science-header"><span>${label}</span><label class="science-filter-control"><span class="science-filter-arrow" aria-hidden="true">▾</span><select data-science-filter="${name}" aria-label="Filtrer par ${label}"><option value="">Toutes les valeurs</option></select></label><button class="science-sort" type="button" data-science-sort="${name}" aria-label="Trier par ${label} de A à Z">A–Z</button></div><span class="science-filter-current" hidden></span></th>`).join(''));
+const scienceTableWrap = $('#science-view .table-wrap');
+const scienceTopScroll = document.createElement('div');
+scienceTopScroll.className = 'science-top-scroll';
+scienceTopScroll.tabIndex = 0;
+scienceTopScroll.setAttribute('role', 'region');
+scienceTopScroll.setAttribute('aria-label', 'Défilement horizontal du tableau Sciences');
+const scienceScrollTrack = document.createElement('div');
+scienceTopScroll.append(scienceScrollTrack);
+scienceTableWrap.before(scienceTopScroll);
+scienceTopScroll.addEventListener('scroll', () => { scienceTableWrap.scrollLeft = scienceTopScroll.scrollLeft; });
+scienceTableWrap.addEventListener('scroll', () => { scienceTopScroll.scrollLeft = scienceTableWrap.scrollLeft; });
+const scienceScrollResize = new ResizeObserver(() => {
+  scienceScrollTrack.style.width = `${scienceTableWrap.scrollWidth}px`;
+  scienceTopScroll.scrollLeft = scienceTableWrap.scrollLeft;
+});
+scienceScrollResize.observe(scienceTableWrap);
+scienceScrollResize.observe(scienceTableWrap.querySelector('table'));
 
 const seriesFields = [
   ['Cycle_principal', 'Cycle principal'], ['C1', 'Cycle 1'], ['C2', 'Cycle 2'], ['C3', 'Cycle 3'],
@@ -431,6 +450,17 @@ async function refreshEPSData() {
   });
 }
 const scienceFields = [['Domaine', 'Domaine'], ['Sous_categorie', 'Sous-catégorie']];
+let scienceLoaded = false;
+let scienceSort = { field: 'Equipement', direction: 1 };
+const scienceEditor = document.createElement('div');
+scienceEditor.className = 'modal-backdrop';
+scienceEditor.hidden = true;
+scienceEditor.innerHTML = '<div class="modal science-edit-modal" role="dialog" aria-modal="true" aria-labelledby="science-edit-title"><button class="modal-close" type="button" aria-label="Fermer">×</button><p class="eyebrow">Inventaire sciences</p><h2 id="science-edit-title"></h2><form><div class="science-edit-fields"></div><p class="form-error" role="alert"></p><button class="primary-button" type="submit">Enregistrer les modifications</button></form></div>';
+document.body.append(scienceEditor);
+scienceEditor.querySelector('.modal-close').addEventListener('click', () => { scienceEditor.hidden = true; });
+scienceEditor.addEventListener('click', (event) => { if (event.target === scienceEditor) scienceEditor.hidden = true; });
+document.addEventListener('keydown', (event) => { if (event.key === 'Escape') scienceEditor.hidden = true; });
+
 function scienceFieldOptions(name, selected) {
   const choices = [...new Set(state.scienceEquipment.map((equipment) => equipment[name])
     .filter((value) => typeof value === 'string' && value !== ''))]
@@ -442,61 +472,113 @@ function scienceFieldSelect(item, name, label) {
   if (!Object.hasOwn(item, name) || (item[name] != null && typeof item[name] !== 'string')) {
     return `<span class="science-field-error">Colonne ${name} absente ou incompatible.</span>`;
   }
-  return `<select class="science-field" data-field="${name}" aria-label="${label} : ${escapeHtml(item.Equipement)}" ${state.manager ? '' : 'disabled'}>${scienceFieldOptions(name, item[name])}</select>`;
+  return `<select class="science-field" data-field="${name}" aria-label="${label} : ${escapeHtml(item.Equipement)}">${scienceFieldOptions(name, item[name])}</select>`;
 }
-function refreshScienceChoices() {
-  document.querySelectorAll('#science-body tr[data-science-id]').forEach((row) => {
-    const item = state.scienceEquipment.find((equipment) => equipment.id === Number(row.dataset.scienceId));
-    if (!item) return;
-    row.querySelectorAll('.science-field').forEach((select) => {
-      const name = select.dataset.field;
-      const selected = select.value;
-      const stillExists = !selected || state.scienceEquipment.some((equipment) => equipment[name] === selected);
-      if (!stillExists) row.querySelector('.science-edit-error').textContent = 'Une valeur sélectionnée n’est plus dans le catalogue ; choisissez une autre valeur.';
-      select.innerHTML = scienceFieldOptions(name, stillExists ? selected : item[name]);
-    });
+function updateScienceFilters() {
+  scienceFields.forEach(([name]) => {
+    const select = $(`#science-view select[data-science-filter="${name}"]`);
+    const previous = select.value;
+    const values = [...new Set(state.scienceEquipment.map((item) => item[name] ?? '')
+      .filter((value) => typeof value === 'string'))].sort((a, b) => a.localeCompare(b, 'fr'));
+    select.innerHTML = '<option value="">Toutes les valeurs</option>' + values
+      .map((value) => `<option value="${escapeHtml(JSON.stringify(value))}">${escapeHtml(value) || 'Non renseigné'}</option>`).join('');
+    select.value = [...select.options].some((option) => option.value === previous) ? previous : '';
+    const current = select.closest('th').querySelector('.science-filter-current');
+    current.hidden = !select.value;
+    current.textContent = select.value ? select.selectedOptions[0].textContent : '';
   });
 }
+function filterScience() {
+  if (!scienceLoaded) return;
+  const filters = scienceFields.map(([name]) => [name, $(`#science-view select[data-science-filter="${name}"]`).value]);
+  const items = new Map(state.scienceEquipment.map((item) => [item.id, item]));
+  const body = $('#science-body');
+  const rows = [...body.querySelectorAll('tr[data-science-id]')];
+  rows.sort((a, b) => {
+    const first = items.get(Number(a.dataset.scienceId));
+    const second = items.get(Number(b.dataset.scienceId));
+    const comparison = String(first?.[scienceSort.field] ?? '').localeCompare(String(second?.[scienceSort.field] ?? ''), 'fr', { sensitivity: 'base', numeric: true });
+    return comparison * scienceSort.direction
+      || String(first?.Equipement ?? '').localeCompare(String(second?.Equipement ?? ''), 'fr', { sensitivity: 'base', numeric: true })
+      || Number(a.dataset.scienceId) - Number(b.dataset.scienceId);
+  });
+  body.append(...rows);
+  filterInventoryRows('science-body-search', 'science-body', 'science-body-no-results', (row) => {
+    const item = items.get(Number(row.dataset.scienceId));
+    return Boolean(item) && filters.every(([name, value]) => !value || JSON.stringify(item[name] ?? '') === value);
+  });
+}
+document.querySelectorAll('#science-view [data-science-filter]').forEach((select) => select.addEventListener('change', () => {
+  const current = select.closest('th').querySelector('.science-filter-current');
+  current.hidden = !select.value;
+  current.textContent = select.value ? select.selectedOptions[0].textContent : '';
+  filterScience();
+}));
+document.querySelectorAll('#science-view [data-science-sort]').forEach((button) => button.addEventListener('click', () => {
+  const name = button.dataset.scienceSort;
+  scienceSort = { field: name, direction: scienceSort.field === name ? -scienceSort.direction : 1 };
+  scienceFields.forEach(([field, label]) => {
+    const header = $(`#science-view [data-science-header="${field}"]`);
+    const sortButton = header.querySelector('[data-science-sort]');
+    const active = field === name;
+    header.setAttribute('aria-sort', active ? (scienceSort.direction === 1 ? 'ascending' : 'descending') : 'none');
+    sortButton.textContent = active && scienceSort.direction === 1 ? 'Z–A' : 'A–Z';
+    sortButton.setAttribute('aria-label', `Trier par ${label} ${active && scienceSort.direction === 1 ? 'de Z à A' : 'de A à Z'}`);
+  });
+  filterScience();
+}));
 function syncScienceEditing() {
-  document.querySelectorAll('#science-body tr[data-science-id]').forEach((row) => {
-    row.querySelectorAll('.science-field').forEach((select) => { select.disabled = !state.manager; });
-    row.querySelector('.science-save').hidden = !state.manager;
-  });
+  document.querySelectorAll('#science-body .science-edit').forEach((button) => { button.hidden = !state.manager; });
+  if (!state.manager) scienceEditor.hidden = true;
 }
-async function saveScienceEquipment(row) {
-  const item = state.scienceEquipment.find((equipment) => equipment.id === Number(row.dataset.scienceId));
+function openScienceEditor(id) {
+  if (!state.manager) return;
+  const item = state.scienceEquipment.find((equipment) => equipment.id === id);
   if (!item) return;
-  const fields = {};
-  const original = {};
-  for (const select of row.querySelectorAll('.science-field')) {
-    const name = select.dataset.field;
-    if (select.value !== (item[name] ?? '')) {
-      fields[name] = select.value;
-      original[name] = item[name];
-    }
-  }
-  const error = row.querySelector('.science-edit-error');
+  const form = scienceEditor.querySelector('form');
+  const button = form.querySelector('button[type="submit"]');
+  if (button.disabled) return;
+  const original = Object.fromEntries(scienceFields.filter(([name]) => Object.hasOwn(item, name)).map(([name]) => [name, item[name]]));
+  scienceEditor.querySelector('#science-edit-title').textContent = item.Equipement;
+  form.querySelector('.science-edit-fields').innerHTML = scienceFields.map(([name, label]) => `<label>${label}${scienceFieldSelect(item, name, label)}</label>`).join('');
+  const error = form.querySelector('.form-error');
   error.textContent = '';
-  if (!Object.keys(fields).length) { showToast('Aucune modification à enregistrer.'); return; }
-  const button = row.querySelector('.science-save');
-  button.disabled = true;
-  row.querySelectorAll('.science-field').forEach((select) => { select.disabled = true; });
-  try {
-    const response = await fetch('/api/science-equipment', {
-      method: 'PATCH', headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({ id: item.id, fields, original }),
-    });
-    const result = await response.json();
-    if (!response.ok) throw new Error(result.detail || 'Enregistrement impossible.');
-    Object.assign(item, fields);
-    refreshScienceChoices();
-    showToast('Matériel enregistré dans Grist.');
-  } catch (failure) {
-    error.textContent = failure.message;
-  } finally {
-    button.disabled = false;
-    row.querySelectorAll('.science-field').forEach((select) => { select.disabled = !state.manager; });
-  }
+  form.onsubmit = async (event) => {
+    event.preventDefault();
+    const fields = {};
+    const previous = {};
+    for (const select of form.querySelectorAll('.science-field')) {
+      const name = select.dataset.field;
+      if (select.value !== (original[name] ?? '')) {
+        fields[name] = select.value;
+        previous[name] = original[name];
+      }
+    }
+    error.textContent = '';
+    if (!Object.keys(fields).length) { scienceEditor.hidden = true; return; }
+    button.disabled = true;
+    try {
+      const response = await fetch('/api/science-equipment', {
+        method: 'PATCH', headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ id: item.id, fields, original: previous }),
+      });
+      const result = await response.json();
+      if (!response.ok) throw new Error(result.detail || 'Enregistrement impossible.');
+      Object.assign(item, fields);
+      const row = document.querySelector(`#science-body tr[data-science-id="${item.id}"]`);
+      if (row) for (const name of Object.keys(fields)) row.querySelector(`[data-science-value="${name}"]`).textContent = item[name] || '—';
+      updateScienceFilters();
+      filterScience();
+      scienceEditor.hidden = true;
+      showToast('Matériel enregistré dans Grist.');
+    } catch (failure) {
+      error.textContent = failure.message;
+    } finally {
+      button.disabled = false;
+    }
+  };
+  scienceEditor.hidden = false;
+  scienceEditor.querySelector('.modal-close').focus();
 }
 async function loadScience() {
   const [inventoryResponse, loansResponse] = await Promise.all([
@@ -510,16 +592,18 @@ async function loadScience() {
   }
   state.scienceEquipment = sortAlphabetically(await inventoryResponse.json(), 'Equipement');
   state.scienceLoans = await loansResponse.json();
+  scienceLoaded = true;
   loadSchools();
   $('#science-count').textContent = `${state.scienceEquipment.length} matériel${state.scienceEquipment.length > 1 ? 's' : ''}`;
-  $('#science-body').innerHTML = state.scienceEquipment.map((item) => `<tr data-science-id="${item.id}" data-search-key="${escapeHtml(item.Equipement)}"><td class="selection-cell"><input type="radio" name="science-equipment" aria-label="Sélectionner ${escapeHtml(item.Equipement)}"></td><td><strong>${escapeHtml(item.Equipement)}</strong></td>${scienceFields.map(([name, label]) => `<td>${scienceFieldSelect(item, name, label)}${name === 'Sous_categorie' ? `<button class="secondary-button science-save" type="button" ${state.manager ? '' : 'hidden'}>Enregistrer</button><span class="science-edit-error" role="alert"></span>` : ''}</td>`).join('')}</tr>`).join('');
-  filterInventoryRows('science-body-search', 'science-body', 'science-body-no-results');
+  $('#science-body').innerHTML = state.scienceEquipment.map((item) => `<tr data-science-id="${item.id}" data-search-key="${escapeHtml(item.Equipement)}"><td class="selection-cell"><input type="radio" name="science-equipment" aria-label="Sélectionner ${escapeHtml(item.Equipement)}"></td><td><strong>${escapeHtml(item.Equipement)}</strong></td>${scienceFields.map(([name]) => `<td>${Object.hasOwn(item, name) && (item[name] == null || typeof item[name] === 'string') ? `<span data-science-value="${name}">${escapeHtml(item[name]) || '—'}</span>` : `<span class="science-field-error">Colonne ${name} absente ou incompatible.</span>`}${name === 'Sous_categorie' ? `<button class="secondary-button science-edit" type="button" aria-label="Modifier ${escapeHtml(item.Equipement)}" ${state.manager ? '' : 'hidden'}>Modifier</button>` : ''}</td>`).join('')}</tr>`).join('');
+  updateScienceFilters();
+  filterScience();
   document.querySelectorAll('#science-body tr').forEach((row) => {
     row.addEventListener('click', (event) => { if (!event.target.closest('input, select, button')) toggleScience(Number(row.dataset.scienceId)); });
     const radio = row.querySelector('input[type="radio"]');
     radio.addEventListener('click', (event) => event.stopPropagation());
     radio.addEventListener('change', () => toggleScience(Number(row.dataset.scienceId)));
-    row.querySelector('.science-save').addEventListener('click', () => saveScienceEquipment(row));
+    row.querySelector('.science-edit').addEventListener('click', () => openScienceEditor(Number(row.dataset.scienceId)));
   });
 }
 async function refreshScienceData() {
