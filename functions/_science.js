@@ -29,6 +29,9 @@ function normalizeScienceEquipment(record) {
   return {
     id: Number(record.id),
     Equipement: scienceEquipmentName(fields),
+    ...Object.fromEntries(['Domaine', 'Sous_categorie']
+      .filter((name) => Object.hasOwn(fields, name))
+      .map((name) => [name, fields[name]])),
   };
 }
 

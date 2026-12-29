@@ -60,6 +60,7 @@ scienceAvailability.id = 'science-availability';
 scienceAvailability.className = 'book-quantity-fields';
 scienceAvailability.hidden = true;
 $('#loan-form').querySelector('.primary-button').before(scienceAvailability);
+$('#science-view thead tr').insertAdjacentHTML('beforeend', '<th>Domaine</th><th>Sous-catégorie</th>');
 
 const seriesFields = [
   ['Cycle_principal', 'Cycle principal'], ['C1', 'Cycle 1'], ['C2', 'Cycle 2'], ['C3', 'Cycle 3'],
@@ -429,6 +430,74 @@ async function refreshEPSData() {
     }
   });
 }
+const scienceFields = [['Domaine', 'Domaine'], ['Sous_categorie', 'Sous-catégorie']];
+function scienceFieldOptions(name, selected) {
+  const choices = [...new Set(state.scienceEquipment.map((equipment) => equipment[name])
+    .filter((value) => typeof value === 'string' && value !== ''))]
+    .sort((a, b) => a.localeCompare(b, 'fr'));
+  const options = choices.map((value) => `<option value="${escapeHtml(value)}" ${value === selected ? 'selected' : ''}>${escapeHtml(value)}</option>`).join('');
+  return `<option value="" disabled ${selected == null || selected === '' ? 'selected' : ''}>${choices.length ? 'Non renseigné' : 'Aucune valeur dans le catalogue'}</option>${options}`;
+}
+function scienceFieldSelect(item, name, label) {
+  if (!Object.hasOwn(item, name) || (item[name] != null && typeof item[name] !== 'string')) {
+    return `<span class="science-field-error">Colonne ${name} absente ou incompatible.</span>`;
+  }
+  return `<select class="science-field" data-field="${name}" aria-label="${label} : ${escapeHtml(item.Equipement)}" ${state.manager ? '' : 'disabled'}>${scienceFieldOptions(name, item[name])}</select>`;
+}
+function refreshScienceChoices() {
+  document.querySelectorAll('#science-body tr[data-science-id]').forEach((row) => {
+    const item = state.scienceEquipment.find((equipment) => equipment.id === Number(row.dataset.scienceId));
+    if (!item) return;
+    row.querySelectorAll('.science-field').forEach((select) => {
+      const name = select.dataset.field;
+      const selected = select.value;
+      const stillExists = !selected || state.scienceEquipment.some((equipment) => equipment[name] === selected);
+      if (!stillExists) row.querySelector('.science-edit-error').textContent = 'Une valeur sélectionnée n’est plus dans le catalogue ; choisissez une autre valeur.';
+      select.innerHTML = scienceFieldOptions(name, stillExists ? selected : item[name]);
+    });
+  });
+}
+function syncScienceEditing() {
+  document.querySelectorAll('#science-body tr[data-science-id]').forEach((row) => {
+    row.querySelectorAll('.science-field').forEach((select) => { select.disabled = !state.manager; });
+    row.querySelector('.science-save').hidden = !state.manager;
+  });
+}
+async function saveScienceEquipment(row) {
+  const item = state.scienceEquipment.find((equipment) => equipment.id === Number(row.dataset.scienceId));
+  if (!item) return;
+  const fields = {};
+  const original = {};
+  for (const select of row.querySelectorAll('.science-field')) {
+    const name = select.dataset.field;
+    if (select.value !== (item[name] ?? '')) {
+      fields[name] = select.value;
+      original[name] = item[name];
+    }
+  }
+  const error = row.querySelector('.science-edit-error');
+  error.textContent = '';
+  if (!Object.keys(fields).length) { showToast('Aucune modification à enregistrer.'); return; }
+  const button = row.querySelector('.science-save');
+  button.disabled = true;
+  row.querySelectorAll('.science-field').forEach((select) => { select.disabled = true; });
+  try {
+    const response = await fetch('/api/science-equipment', {
+      method: 'PATCH', headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ id: item.id, fields, original }),
+    });
+    const result = await response.json();
+    if (!response.ok) throw new Error(result.detail || 'Enregistrement impossible.');
+    Object.assign(item, fields);
+    refreshScienceChoices();
+    showToast('Matériel enregistré dans Grist.');
+  } catch (failure) {
+    error.textContent = failure.message;
+  } finally {
+    button.disabled = false;
+    row.querySelectorAll('.science-field').forEach((select) => { select.disabled = !state.manager; });
+  }
+}
 async function loadScience() {
   const [inventoryResponse, loansResponse] = await Promise.all([
     fetch('/api/science-equipment', { cache: 'no-store' }),
@@ -443,13 +512,14 @@ async function loadScience() {
   state.scienceLoans = await loansResponse.json();
   loadSchools();
   $('#science-count').textContent = `${state.scienceEquipment.length} matériel${state.scienceEquipment.length > 1 ? 's' : ''}`;
-  $('#science-body').innerHTML = state.scienceEquipment.map((item) => `<tr data-science-id="${item.id}" data-search-key="${escapeHtml(item.Equipement)}"><td class="selection-cell"><input type="radio" name="science-equipment" aria-label="Sélectionner ${escapeHtml(item.Equipement)}"></td><td><strong>${escapeHtml(item.Equipement)}</strong></td></tr>`).join('');
+  $('#science-body').innerHTML = state.scienceEquipment.map((item) => `<tr data-science-id="${item.id}" data-search-key="${escapeHtml(item.Equipement)}"><td class="selection-cell"><input type="radio" name="science-equipment" aria-label="Sélectionner ${escapeHtml(item.Equipement)}"></td><td><strong>${escapeHtml(item.Equipement)}</strong></td>${scienceFields.map(([name, label]) => `<td>${scienceFieldSelect(item, name, label)}${name === 'Sous_categorie' ? `<button class="secondary-button science-save" type="button" ${state.manager ? '' : 'hidden'}>Enregistrer</button><span class="science-edit-error" role="alert"></span>` : ''}</td>`).join('')}</tr>`).join('');
   filterInventoryRows('science-body-search', 'science-body', 'science-body-no-results');
   document.querySelectorAll('#science-body tr').forEach((row) => {
-    row.addEventListener('click', (event) => { if (!event.target.closest('input')) toggleScience(Number(row.dataset.scienceId)); });
+    row.addEventListener('click', (event) => { if (!event.target.closest('input, select, button')) toggleScience(Number(row.dataset.scienceId)); });
     const radio = row.querySelector('input[type="radio"]');
     radio.addEventListener('click', (event) => event.stopPropagation());
     radio.addEventListener('change', () => toggleScience(Number(row.dataset.scienceId)));
+    row.querySelector('.science-save').addEventListener('click', () => saveScienceEquipment(row));
   });
 }
 async function refreshScienceData() {
@@ -1727,6 +1797,7 @@ async function showPendingPedagogyReservations() {
 function syncManagerButtons() {
   $('#manager-button').hidden = state.manager;
   $('#logout-manager').hidden = !state.manager;
+  syncScienceEditing();
   let dashboard = $('#manager-dashboard');
   if (!dashboard) {
     dashboard = document.createElement('section');
@@ -2058,7 +2129,7 @@ function route() {
     if (state.selectedPedagogy.length) renderPedagogyCalendar();
   }).catch((error) => console.error('Actualisation des livres pédagogiques impossible :', error));
   if (science && !state.scienceEquipment.length) loadScience().catch((error) => {
-    $('#science-body').innerHTML = `<tr><td colspan="2" class="loading">${escapeHtml(error.message)}</td></tr>`;
+    $('#science-body').innerHTML = `<tr><td colspan="4" class="loading">${escapeHtml(error.message)}</td></tr>`;
   });
   else if (science) refreshScienceData().then(() => {
     if (state.selectedScience.length) renderScienceCalendar();
