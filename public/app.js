@@ -76,6 +76,23 @@ seriesKeywordWarning.className = 'series-field-warning';
 seriesKeywordWarning.setAttribute('role', 'status');
 seriesKeywordWarning.hidden = true;
 seriesKeywordLabel.after(seriesKeywordWarning);
+const seriesTableWrap = $('#series-view .table-wrap');
+const seriesTopScroll = document.createElement('div');
+seriesTopScroll.className = 'series-top-scroll';
+seriesTopScroll.tabIndex = 0;
+seriesTopScroll.setAttribute('role', 'region');
+seriesTopScroll.setAttribute('aria-label', 'Défilement horizontal du tableau des séries');
+const seriesScrollTrack = document.createElement('div');
+seriesTopScroll.append(seriesScrollTrack);
+seriesTableWrap.before(seriesTopScroll);
+seriesTopScroll.addEventListener('scroll', () => { seriesTableWrap.scrollLeft = seriesTopScroll.scrollLeft; });
+seriesTableWrap.addEventListener('scroll', () => { seriesTopScroll.scrollLeft = seriesTableWrap.scrollLeft; });
+const seriesScrollResize = new ResizeObserver(() => {
+  seriesScrollTrack.style.width = `${seriesTableWrap.scrollWidth}px`;
+  seriesTopScroll.scrollLeft = seriesTableWrap.scrollLeft;
+});
+seriesScrollResize.observe(seriesTableWrap);
+seriesScrollResize.observe(seriesTableWrap.querySelector('table'));
 for (const id of ['series-title-search', 'series-author-search', 'series-keyword-search']) {
   $(`#${id}`).addEventListener('input', filterBooks);
 }
