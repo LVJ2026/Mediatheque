@@ -50,8 +50,9 @@ main#home-view .hero h1{font-size:clamp(20px,4vw,52px);white-space:nowrap;letter
 #science-body td:nth-child(2),#science-body td:nth-child(3),#science-body td:nth-child(4){min-width:0;white-space:normal;overflow-wrap:anywhere}
 #science-view .science-header>span{min-width:0;white-space:normal}
 #science-view .science-filter-control,#science-view .science-sort{flex-shrink:0}
-#series-view table{min-width:650px}
+#series-view table{min-width:1008px}
 #series-view th:nth-child(1){width:36px}#series-view th:nth-child(2){width:205px}#series-view th:nth-child(3){width:145px}#series-view th:nth-child(4){width:100px}#series-view th:nth-child(5){width:164px}
+#series-view th:nth-child(6){width:100px}#series-view th:nth-child(n+7){width:86px}
 #series-body td:nth-child(n+2){white-space:normal;overflow-wrap:anywhere}
 #series-body .series-details-button,#science-body .science-edit{margin-top:4px;padding:5px 8px}
 #series-body .book-quantity{display:flex;align-items:center;flex-wrap:wrap;gap:4px 8px}
@@ -64,4 +65,13 @@ main#home-view .hero h1{font-size:clamp(20px,4vw,52px);white-space:nowrap;letter
 #science-view .calendar-grid .day,#series-view .calendar-grid .day{min-height:36px;font-size:13px}
 #science-view .calendar-day-context,#series-view .calendar-day-context{margin-top:10px}
 @media(min-width:801px){#science-view .games-layout,#series-view .games-layout{grid-template-columns:minmax(0,1fr) minmax(285px,320px)}}
-@media(min-width:1100px){#series-view .series-search{display:inline-block;width:calc((100% - 24px)/3);margin-right:12px;vertical-align:top}#series-view label[for="series-keyword-search"]{margin-right:0}}
+.series-suggestion-wrap{position:relative}
+.series-suggestions{position:absolute;z-index:4;top:100%;left:0;right:0;max-height:220px;overflow-y:auto;border:1px solid var(--line);background:var(--paper);box-shadow:0 4px 8px #182c2826}
+.series-suggestions [role="option"]{padding:8px 10px;color:var(--ink);font-weight:400;cursor:pointer;overflow-wrap:anywhere}
+.series-suggestions [role="option"]:hover,.series-suggestions [aria-selected="true"]{background:var(--mint)}
+.series-cycle-filter{display:flex;flex-wrap:wrap;gap:8px 14px;margin:0 0 10px;padding:0;border:0;color:#60716b;font-size:12px;font-weight:700}
+.series-cycle-filter legend{padding:0 0 5px}
+.series-cycle-filter label{display:inline-flex;align-items:center;gap:4px}
+.series-cycle-filter input{accent-color:var(--green)}
+@media(min-width:600px){.series-suggestion-wrap{display:inline-block;width:calc((100% - 12px)/2);vertical-align:top}.series-suggestion-wrap[data-field="series-title-search"]{margin-right:12px}}
+@media(min-width:1100px){.series-suggestion-wrap{width:calc((100% - 24px)/3);margin-right:12px}.series-suggestion-wrap[data-field="series-keyword-search"]{margin-right:0}}

@@ -86,6 +86,7 @@ const seriesFields = [
   ['Genre_litteraire', 'Genre littéraire'], ['Categorie_Thematique', 'Catégorie / thématique'],
   ['Mots_cles_pistes', 'Mots clés / pistes'],
 ];
+const normalizeSeriesSearchText = (value) => normalizeSearchText(value).replace(/\s+/g, ' ');
 const seriesKeywordLabel = document.createElement('label');
 seriesKeywordLabel.className = 'series-search';
 seriesKeywordLabel.htmlFor = 'series-keyword-search';
@@ -96,6 +97,128 @@ seriesKeywordWarning.className = 'series-field-warning';
 seriesKeywordWarning.setAttribute('role', 'status');
 seriesKeywordWarning.hidden = true;
 seriesKeywordLabel.after(seriesKeywordWarning);
+const seriesCycleFields = [['Cycle_principal', 'Cycle'], ['C1', 'C1'], ['C2', 'C2'], ['C3', 'C3']];
+$('#series-view thead tr').insertAdjacentHTML('beforeend', seriesCycleFields.map(([, label]) => `<th scope="col">${label}</th>`).join(''));
+$('#series-body .loading').colSpan = 9;
+const seriesCycleFilter = document.createElement('fieldset');
+seriesCycleFilter.className = 'series-cycle-filter';
+seriesCycleFilter.innerHTML = '<legend>Rechercher par cycle</legend><label><input type="checkbox" value="C1"> Cycle 1</label><label><input type="checkbox" value="C2"> Cycle 2</label><label><input type="checkbox" value="C3"> Cycle 3</label>';
+seriesKeywordWarning.after(seriesCycleFilter);
+const seriesCycleWarning = document.createElement('p');
+seriesCycleWarning.className = 'series-field-warning';
+seriesCycleWarning.setAttribute('role', 'status');
+seriesCycleWarning.hidden = true;
+seriesCycleFilter.after(seriesCycleWarning);
+seriesCycleFilter.addEventListener('change', filterBooks);
+
+const seriesSuggestions = [
+  ['series-title-search', (book) => [book.Titre]],
+  ['series-author-search', (book) => [book.Auteur]],
+  ['series-keyword-search', (book) => typeof book.Mots_cles_pistes === 'string' ? book.Mots_cles_pistes.split(/[;,]/) : []],
+].map(([id, valuesForBook]) => {
+  const input = $(`#${id}`);
+  const list = document.createElement('div');
+  const wrapper = document.createElement('div');
+  wrapper.className = 'series-suggestion-wrap';
+  wrapper.dataset.field = id;
+  list.id = `${id}-suggestions`;
+  list.className = 'series-suggestions';
+  list.setAttribute('role', 'listbox');
+  list.hidden = true;
+  const label = input.parentElement;
+  label.before(wrapper);
+  wrapper.append(label, list);
+  input.setAttribute('role', 'combobox');
+  input.setAttribute('aria-autocomplete', 'list');
+  input.setAttribute('aria-controls', list.id);
+  input.setAttribute('aria-expanded', 'false');
+  const suggestion = { input, list, valuesForBook, values: [], matches: [], active: -1 };
+  input.addEventListener('focus', () => renderSeriesSuggestions(suggestion));
+  input.addEventListener('click', () => { if (list.hidden) renderSeriesSuggestions(suggestion); });
+  input.addEventListener('input', () => { if (document.activeElement === input) renderSeriesSuggestions(suggestion); });
+  input.addEventListener('blur', () => closeSeriesSuggestions(suggestion));
+  input.addEventListener('keydown', (event) => {
+    if (event.key === 'Escape') {
+      closeSeriesSuggestions(suggestion);
+    } else if (event.key === 'ArrowDown' || event.key === 'ArrowUp') {
+      event.preventDefault();
+      if (list.hidden) renderSeriesSuggestions(suggestion);
+      if (!suggestion.matches.length) return;
+      const step = event.key === 'ArrowDown' ? 1 : -1;
+      suggestion.active = suggestion.active < 0
+        ? (step > 0 ? 0 : suggestion.matches.length - 1)
+        : (suggestion.active + step + suggestion.matches.length) % suggestion.matches.length;
+      [...list.children].forEach((option, index) => option.setAttribute('aria-selected', String(index === suggestion.active)));
+      const active = list.children[suggestion.active];
+      input.setAttribute('aria-activedescendant', active.id);
+      active.scrollIntoView({ block: 'nearest' });
+    } else if (event.key === 'Enter' && !list.hidden && suggestion.active >= 0) {
+      event.preventDefault();
+      selectSeriesSuggestion(suggestion, suggestion.active);
+    }
+  });
+  list.addEventListener('mousedown', (event) => event.preventDefault());
+  list.addEventListener('click', (event) => {
+    const option = event.target.closest('[role="option"]');
+    if (option) {
+      event.preventDefault();
+      selectSeriesSuggestion(suggestion, Number(option.dataset.index));
+    }
+  });
+  return suggestion;
+});
+
+function closeSeriesSuggestions(suggestion) {
+  suggestion.list.hidden = true;
+  suggestion.input.setAttribute('aria-expanded', 'false');
+  suggestion.input.removeAttribute('aria-activedescendant');
+  suggestion.active = -1;
+}
+function renderSeriesSuggestions(suggestion) {
+  const query = normalizeSeriesSearchText(suggestion.input.value);
+  suggestion.matches = suggestion.values.filter((value) => normalizeSeriesSearchText(value).includes(query));
+  suggestion.active = -1;
+  suggestion.input.removeAttribute('aria-activedescendant');
+  suggestion.list.replaceChildren(...suggestion.matches.map((value, index) => {
+    const option = document.createElement('div');
+    option.id = `${suggestion.list.id}-${index}`;
+    option.dataset.index = index;
+    option.setAttribute('role', 'option');
+    option.setAttribute('aria-selected', 'false');
+    option.textContent = value;
+    return option;
+  }));
+  suggestion.list.hidden = suggestion.matches.length === 0;
+  suggestion.input.setAttribute('aria-expanded', String(!suggestion.list.hidden));
+}
+function selectSeriesSuggestion(suggestion, index) {
+  suggestion.input.value = suggestion.matches[index];
+  suggestion.input.dispatchEvent(new Event('input', { bubbles: true }));
+  closeSeriesSuggestions(suggestion);
+}
+function updateSeriesSuggestions() {
+  seriesSuggestions.forEach((suggestion) => {
+    const wasEmpty = suggestion.values.length === 0;
+    const unique = new Map();
+    state.books.flatMap(suggestion.valuesForBook).forEach((value) => {
+      if (typeof value !== 'string' || !value.trim()) return;
+      const text = value.trim().replace(/\s+/g, ' ');
+      const key = normalizeSeriesSearchText(text);
+      if (!unique.has(key)) unique.set(key, text);
+    });
+    suggestion.values = [...unique.values()].sort((a, b) => a.localeCompare(b, 'fr', { sensitivity: 'base', numeric: true }));
+    if (document.activeElement === suggestion.input && (wasEmpty || !suggestion.list.hidden)) renderSeriesSuggestions(suggestion);
+  });
+}
+function seriesCycleCell(book, name) {
+  if (!Object.hasOwn(book, name)) return `<span class="series-field-warning">Colonne ${name} introuvable.</span>`;
+  const value = book[name];
+  return escapeHtml(value == null || value === '' ? '—' : typeof value === 'object' ? JSON.stringify(value) : value);
+}
+function updateSeriesCycleCells(book) {
+  const row = $(`#series-body tr[data-book-id="${book.id}"]`);
+  if (row) seriesCycleFields.forEach(([name]) => { row.querySelector(`[data-book-cycle="${name}"]`).innerHTML = seriesCycleCell(book, name); });
+}
 const seriesTableWrap = $('#series-view .table-wrap');
 const seriesTopScroll = document.createElement('div');
 seriesTopScroll.className = 'series-top-scroll';
@@ -174,7 +297,11 @@ function openSeriesDetails(book) {
       const result = await response.json();
       if (!response.ok) throw new Error(result.detail || 'Enregistrement impossible.');
       const current = state.books.find((item) => item.id === book.id);
-      if (current) Object.assign(current, fields);
+      if (current) {
+        Object.assign(current, fields);
+        updateSeriesCycleCells(current);
+        updateSeriesSuggestions();
+      }
       filterBooks();
       seriesDetails.hidden = true;
       showToast('Fiche enregistrée dans Grist.');
@@ -625,7 +752,8 @@ async function loadBooks() {
   state.bookLoans = await loansResponse.json();
   loadSchools();
   $('#series-count').textContent = `${state.books.length} série${state.books.length > 1 ? 's' : ''}`;
-  $('#series-body').innerHTML = state.books.map((book) => `<tr data-book-id="${book.id}" data-title="${escapeHtml(book.Titre)}" data-author="${escapeHtml(book.Auteur)}"><td class="selection-cell"><input type="checkbox" aria-label="Sélectionner ${escapeHtml(book.Titre)}"></td><td><strong>${escapeHtml(book.Titre)}</strong><button class="secondary-button series-details-button" type="button" aria-label="Voir la fiche de ${escapeHtml(book.Titre)}">Fiche</button></td><td>${escapeHtml(book.Auteur) || '—'}</td><td>${escapeHtml(book.Lieu) || '—'}</td><td><div class="book-quantity"><span>${escapeHtml(book.available_quantity)} disponible(s) / ${escapeHtml(book.quantity)} au total</span><input class="book-quantity-input" type="number" min="1" max="${Math.max(1, Number(book.available_quantity) || 1)}" value="1" ${Number(book.available_quantity) > 0 ? '' : 'disabled'} aria-label="Quantité demandée pour ${escapeHtml(book.Titre)}"></div></td></tr>`).join('');
+  $('#series-body').innerHTML = state.books.map((book) => `<tr data-book-id="${book.id}" data-title="${escapeHtml(book.Titre)}" data-author="${escapeHtml(book.Auteur)}"><td class="selection-cell"><input type="checkbox" aria-label="Sélectionner ${escapeHtml(book.Titre)}"></td><td><strong>${escapeHtml(book.Titre)}</strong><button class="secondary-button series-details-button" type="button" aria-label="Voir la fiche de ${escapeHtml(book.Titre)}">Fiche</button></td><td>${escapeHtml(book.Auteur) || '—'}</td><td>${escapeHtml(book.Lieu) || '—'}</td><td><div class="book-quantity"><span>${escapeHtml(book.available_quantity)} disponible(s) / ${escapeHtml(book.quantity)} au total</span><input class="book-quantity-input" type="number" min="1" max="${Math.max(1, Number(book.available_quantity) || 1)}" value="1" ${Number(book.available_quantity) > 0 ? '' : 'disabled'} aria-label="Quantité demandée pour ${escapeHtml(book.Titre)}"></div></td>${seriesCycleFields.map(([name]) => `<td data-book-cycle="${name}">${seriesCycleCell(book, name)}</td>`).join('')}</tr>`).join('');
+  updateSeriesSuggestions();
   filterBooks();
   document.querySelectorAll('#series-body tr').forEach((row) => {
     row.addEventListener('click', (event) => { if (!event.target.closest('input, button')) toggleBook(Number(row.dataset.bookId)); });
@@ -678,25 +806,32 @@ async function refreshPedagogyData() {
   updatePendingPedagogyButton();
 }
 function filterBooks() {
-  const titleQuery = normalizeSearchText($('#series-title-search').value);
-  const authorQuery = normalizeSearchText($('#series-author-search').value);
-  const keywordQuery = normalizeSearchText($('#series-keyword-search').value);
-  const keywords = keywordQuery.split(/[\s,]+/).filter(Boolean);
+  const titleQuery = normalizeSeriesSearchText($('#series-title-search').value);
+  const authorQuery = normalizeSeriesSearchText($('#series-author-search').value);
+  const keywordQuery = normalizeSeriesSearchText($('#series-keyword-search').value);
+  const keywords = keywordQuery.split(/[\s,;]+/).filter(Boolean);
+  const cycles = [...seriesCycleFilter.querySelectorAll('input:checked')].map((input) => input.value);
   const missingKeywords = state.books.some((book) => !Object.hasOwn(book, 'Mots_cles_pistes')
     || (book.Mots_cles_pistes != null && typeof book.Mots_cles_pistes !== 'string'));
   seriesKeywordWarning.hidden = !missingKeywords;
   seriesKeywordWarning.textContent = missingKeywords ? 'La colonne Grist Mots_cles_pistes est absente ou de type incompatible pour certaines séries.' : '';
+  const invalidCycles = state.books.some((book) => ['C1', 'C2', 'C3'].some((name) =>
+    !Object.hasOwn(book, name) || (book[name] != null && typeof book[name] !== 'string')));
+  seriesCycleWarning.hidden = !invalidCycles;
+  seriesCycleWarning.textContent = invalidCycles ? 'Une colonne Grist C1, C2 ou C3 est absente ou de type incompatible pour certaines séries.' : '';
+  const booksById = new Map(state.books.map((book) => [book.id, book]));
   let visibleCount = 0;
   document.querySelectorAll('#series-body tr').forEach((row) => {
-    const book = state.books.find((item) => item.id === Number(row.dataset.bookId));
-    const text = typeof book?.Mots_cles_pistes === 'string' ? normalizeSearchText(book.Mots_cles_pistes) : '';
-    const matches = normalizeSearchText(row.dataset.title).includes(titleQuery)
-      && normalizeSearchText(row.dataset.author).includes(authorQuery)
-      && keywords.every((word) => text.includes(word));
+    const book = booksById.get(Number(row.dataset.bookId));
+    const text = typeof book?.Mots_cles_pistes === 'string' ? normalizeSeriesSearchText(book.Mots_cles_pistes) : '';
+    const matches = normalizeSeriesSearchText(row.dataset.title).includes(titleQuery)
+      && normalizeSeriesSearchText(row.dataset.author).includes(authorQuery)
+      && keywords.every((word) => text.includes(word))
+      && (!cycles.length || cycles.some((name) => typeof book?.[name] === 'string' && book[name].trim() !== ''));
     row.hidden = !matches;
     if (matches) visibleCount += 1;
   });
-  $('#series-count').textContent = titleQuery || authorQuery || keywordQuery
+  $('#series-count').textContent = titleQuery || authorQuery || keywordQuery || cycles.length
     ? `${visibleCount} / ${state.books.length} séries`
     : `${state.books.length} série${state.books.length > 1 ? 's' : ''}`;
   $('#series-no-results').hidden = visibleCount > 0;
@@ -710,14 +845,24 @@ async function refreshBookData() {
   if (!booksResponse.ok || !loansResponse.ok) throw new Error('Impossible d’actualiser le stock des séries.');
   state.books = sortAlphabetically(await booksResponse.json(), 'Titre');
   state.bookLoans = await loansResponse.json();
+  updateSeriesSuggestions();
   state.selectedBooks = state.books
     .filter((book) => selectedQuantities.has(book.id))
     .map((book) => ({ ...book, requested_quantity: Math.min(selectedQuantities.get(book.id), Math.max(1, Number(book.available_quantity) || 0)) }));
   document.querySelectorAll('#series-body tr').forEach((row) => {
     const book = state.books.find((item) => item.id === Number(row.dataset.bookId));
     if (!book) return;
+    updateSeriesCycleCells(book);
+    row.dataset.title = book.Titre ?? '';
+    row.dataset.author = book.Auteur ?? '';
+    row.cells[1].querySelector('strong').textContent = book.Titre ?? '';
+    row.cells[2].textContent = book.Auteur || '—';
+    row.cells[3].textContent = book.Lieu || '—';
+    row.querySelector('.series-details-button').setAttribute('aria-label', `Voir la fiche de ${book.Titre}`);
+    row.querySelector('input[type="checkbox"]').setAttribute('aria-label', `Sélectionner ${book.Titre}`);
     row.querySelector('.book-quantity span').textContent = `${book.available_quantity} disponible(s) / ${book.quantity} au total`;
     const quantityInput = row.querySelector('.book-quantity-input');
+    quantityInput.setAttribute('aria-label', `Quantité demandée pour ${book.Titre}`);
     quantityInput.max = Math.max(1, Number(book.available_quantity) || 1);
     quantityInput.disabled = Number(book.available_quantity) < 1;
     const selectedBook = state.selectedBooks.find((item) => item.id === book.id);
@@ -2189,7 +2334,7 @@ function route() {
     $('#games-body').innerHTML = `<tr><td colspan="6" class="loading">${escapeHtml(error.message)}</td></tr>`;
   });
   if (books && !state.books.length) loadBooks().catch((error) => {
-    $('#series-body').innerHTML = `<tr><td colspan="5" class="loading">${escapeHtml(error.message)}</td></tr>`;
+    $('#series-body').innerHTML = `<tr><td colspan="9" class="loading">${escapeHtml(error.message)}</td></tr>`;
   });
   else if (books) refreshBookData().then(() => {
     if (state.selectedBooks.length) renderSeriesCalendar();
