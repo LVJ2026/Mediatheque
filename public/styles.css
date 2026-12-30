@@ -38,3 +38,30 @@ main#home-view .hero h1{font-size:clamp(20px,4vw,52px);white-space:nowrap;letter
 .calendar-grid .day:is(.partial,.digital-pending,.pedagogy-pending).calendar-special{--calendar-status:#83b1cf}
 .calendar-grid .day.digital-partial-approved.calendar-special{--calendar-status:var(--orange)}
 .calendar-day-context{margin-top:14px;color:#60716b;font-size:11px;line-height:1.45}.calendar-day-legend{display:flex;flex-wrap:wrap;gap:6px 12px;margin:0}.calendar-day-legend span{display:inline-flex;align-items:center}.calendar-day-legend i{width:10px;height:10px;margin-right:5px;border:1px solid #aeb8b0;background:#dfe5e0}.calendar-day-legend i.weekend-key{background:#e9ebe9}.calendar-day-note,.calendar-day-coverage{margin:6px 0}.calendar-day-events{margin:6px 0;padding-left:17px}
+
+#science-view .table-panel,#series-view .table-panel,#science-view .calendar-panel,#series-view .calendar-panel{padding:16px}
+#science-view .panel-heading,#series-view .panel-heading{margin-bottom:12px}
+#science-view .series-search,#series-view .series-search{margin-bottom:10px}
+#science-view .series-search input,#series-view .series-search input{margin-top:4px;padding:8px 10px}
+#science-view table,#series-view table{table-layout:fixed;font-size:13px}
+#science-view th,#science-view td,#series-view th,#series-view td{padding:7px 8px;vertical-align:middle}
+#science-view table{min-width:556px}
+#science-view th:nth-child(1){width:36px}#science-view th:nth-child(2){width:180px}#science-view th:nth-child(3){width:150px}#science-view th:nth-child(4){width:190px}
+#science-body td:nth-child(2),#science-body td:nth-child(3),#science-body td:nth-child(4){min-width:0;white-space:normal;overflow-wrap:anywhere}
+#science-view .science-header>span{min-width:0;white-space:normal}
+#science-view .science-filter-control,#science-view .science-sort{flex-shrink:0}
+#series-view table{min-width:650px}
+#series-view th:nth-child(1){width:36px}#series-view th:nth-child(2){width:205px}#series-view th:nth-child(3){width:145px}#series-view th:nth-child(4){width:100px}#series-view th:nth-child(5){width:164px}
+#series-body td:nth-child(n+2){white-space:normal;overflow-wrap:anywhere}
+#series-body .series-details-button,#science-body .science-edit{margin-top:4px;padding:5px 8px}
+#series-body .book-quantity{display:flex;align-items:center;flex-wrap:wrap;gap:4px 8px}
+#series-body .book-quantity-input{width:64px;max-width:100%}
+#science-view .calendar-panel,#series-view .calendar-panel{align-self:start;width:100%;max-width:380px}
+#science-view .empty-calendar,#series-view .empty-calendar{padding:32px 12px}
+#science-view .calendar-toolbar,#series-view .calendar-toolbar{padding:8px 0}
+#science-view .weekdays,#science-view .calendar-grid,#series-view .weekdays,#series-view .calendar-grid{gap:3px}
+#science-view .weekdays span,#series-view .weekdays span{padding:5px 0}
+#science-view .calendar-grid .day,#series-view .calendar-grid .day{min-height:36px;font-size:13px}
+#science-view .calendar-day-context,#series-view .calendar-day-context{margin-top:10px}
+@media(min-width:801px){#science-view .games-layout,#series-view .games-layout{grid-template-columns:minmax(0,1fr) minmax(285px,320px)}}
+@media(min-width:1100px){#series-view .series-search{display:inline-block;width:calc((100% - 24px)/3);margin-right:12px;vertical-align:top}#series-view label[for="series-keyword-search"]{margin-right:0}}
